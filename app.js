@@ -269,35 +269,49 @@
     }
   }
 
-  function createGrid() {
-    const build = (root, printable) => {
-      root.replaceChildren();
-      SHEET_ROWS.forEach((dir, row) => {
-        if (!printable) {
-          const label = document.createElement('div');
-          label.className = 'paper-row-label';
-          if (dir === 'dash') label.classList.add('dash-row-label');
-          label.innerHTML = `${ARROWS[row]} <small>${LABELS[row]}</small>`;
-          root.append(label);
-        }
-        for (let col = 0; col < FRAME_COLUMNS; col++) {
-          const cell = document.createElement('div');
-          cell.className = printable ? 'print-cell' : 'paper-cell';
-          root.append(cell);
-        }
-      });
-    };
-    build($('#paperGrid'), false);
-    build($('#printGrid'), true);
-  }
+  const PRINTABLE_SHEET_URL = 'assets/MyHeroPrintable.pdf';
+  let studioPreviewTab = 'printable';
 
   function openPrint() {
-    window.print();
+    window.open(PRINTABLE_SHEET_URL, '_blank', 'noopener');
   }
+
+  function setStudioPreviewTab(tab) {
+    studioPreviewTab = tab === 'example' ? 'example' : 'printable';
+    const showExample = studioPreviewTab === 'example';
+    $('#paperPreview').hidden = showExample;
+    $('#examplePreview').hidden = !showExample;
+    $('#printableTabButton').classList.toggle('active', !showExample);
+    $('#printableTabButton').setAttribute('aria-selected', String(!showExample));
+    $('#exampleTabButton').classList.toggle('active', showExample);
+    $('#exampleTabButton').setAttribute('aria-selected', String(showExample));
+    $('#paperBadge').innerHTML = showExample ? '<i></i> EXAMPLE HERO' : '<i></i> PRINTABLE SHEET';
+    $('#workspaceTitle').textContent = showExample ? 'Example hero sheet' : 'Your printable hero sheet';
+    $('#workspaceSubtitle').textContent = showExample
+      ? 'A completed character sheet showing all four animation rows'
+      : 'Print at 100%, draw in the 4 × 4 boxes, and snap a photo';
+    $('#workspaceNote').innerHTML = showExample
+      ? '<span>✦</span> Draw Up, Right, Down, and Dash poses like this example—left-facing frames flip from Right.'
+      : '<span>✦</span> Print at 100% size for the clearest boxes. Plain paper works great.';
+  }
+
+  function openExampleInStudio() {
+    showView('studio');
+    if (photoImage || !$('#scanWorkspace').hidden || !$('#importedWorkspace').hidden) resetStudio();
+    setStudioPreviewTab('example');
+    $('.studio-workspace')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   $('#printButton').addEventListener('click', openPrint);
   $('#smallPrintButton').addEventListener('click', openPrint);
   $('#studioPrintButton').addEventListener('click', () => { openPrint(); showStepTwo(); });
   $('#uploadExistingSheetButton').addEventListener('click', () => $('#sheetInput').click());
+  $('#printableTabButton').addEventListener('click', () => setStudioPreviewTab('printable'));
+  $('#exampleTabButton').addEventListener('click', () => setStudioPreviewTab('example'));
+  $('#studioExampleButton').addEventListener('click', () => setStudioPreviewTab('example'));
+  $('#exampleToPrintableButton').addEventListener('click', () => setStudioPreviewTab('printable'));
+  $('#homeExampleButton').addEventListener('click', openExampleInStudio);
+  $('#playExampleButton').addEventListener('click', openExampleInStudio);
 
   function clearMovementInput() {
     pressed.clear();
@@ -372,15 +386,12 @@
     $('#pickBackgroundButton').classList.remove('active');
     $('#pickBackgroundButton').querySelector('span').textContent = 'Pick background';
     $('#sheetInput').value = '';
-    $('#paperPreview').hidden = false;
+    $('#workspaceTabs').hidden = false;
     $('#scanWorkspace').hidden = true;
     $('#importedWorkspace').hidden = true;
     $('#clearPhotoButton').hidden = true;
     $('#clearPhotoButton').textContent = 'Clear photo';
-    $('#paperBadge').innerHTML = '<i></i> PRINTABLE SHEET';
-    $('#workspaceTitle').textContent = 'Your drawing grid';
-    $('#workspaceSubtitle').textContent = 'A little practice sheet for your hero';
-    $('#workspaceNote').innerHTML = '<span>✦</span> Print at 100% size for the clearest boxes. Plain paper works great.';
+    setStudioPreviewTab('printable');
     $('#stepOne').classList.add('current'); $('#stepTwo').classList.remove('current');
     $('#drawStep').hidden = false;
     $('#bringStep').hidden = true;
@@ -421,13 +432,15 @@
         $('#pickBackgroundButton').querySelector('span').textContent = 'Pick background';
         updateBackgroundControls();
         $('#paperPreview').hidden = true;
+        $('#examplePreview').hidden = true;
+        $('#workspaceTabs').hidden = true;
         $('#scanWorkspace').hidden = false;
         $('#importedWorkspace').hidden = true;
         $('#clearPhotoButton').hidden = false;
         $('#paperBadge').innerHTML = '<i></i> PHOTO CROP';
         $('#workspaceTitle').textContent = 'Adjust your drawing';
-        $('#workspaceSubtitle').textContent = 'Fit the crop to the boxes and choose the paper color';
-        $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 boxes.';
+        $('#workspaceSubtitle').textContent = 'Fit the crop to the 4 × 4 drawing boxes and choose the paper color';
+        $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 drawing boxes (leave out the left label column).';
         initCrop(); showStepTwo(); drawCropPhoto();
       };
       image.onerror = () => window.alert('That picture could not be opened. Try a JPG or PNG image.');
@@ -2788,8 +2801,11 @@
     if (soundOn) { playNote(660, .22, .025); randomSoundTimer = performance.now() + 4200; }
   });
 
-  createGrid();
+  setStudioPreviewTab('printable');
   restoreSprite();
+  if (window.location.hash === '#example') openExampleInStudio();
+  else if (window.location.hash === '#studio') showView('studio');
+  else if (window.location.hash === '#play') showView('play');
   resizeGame();
   updateBiome('meadow');
   updatePlayerHealth(); updateIdolProgress(); updateBossHud(); updateEnemyCount(); updateDashButton();

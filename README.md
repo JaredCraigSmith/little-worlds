@@ -17,7 +17,9 @@ The site uses relative file paths, so it also works when GitHub Pages publishes 
 
 ## Use the drawing grid
 
-- Choose **Print a drawing grid** and print the letter size page at 100% scale. It contains a blank 4 × 4 grid of equal-sized square boxes.
+- Choose **Print a drawing grid** to open the printable sheet (`assets/MyHeroPrintable.pdf`) and print it at 100% scale. It contains a 4 × 4 grid of drawing boxes labeled Up / Away, Right, Down / Towards, and Dash / Attack.
+- Need inspiration? Open the **Example hero** tab in **Sprite studio** (or view `assets/MyHeroSimpleExample.png`) to see how all four rows look.
+- Want to share the site? Print `assets/LittleWorldsShareCards.pdf` (or edit `assets/LittleWorldsShareCardsDoc.docx`) and cut along the dashed lines for 8 pocket-sized cards with a QR code.
 - Fill the rows: up, right, down, then dash. Draw four moments in each row. The game makes the left-facing row by flipping the right-facing drawings.
 - Photograph the page from above in bright light. Choose the photo in **Sprite studio** whenever you are ready; you can upload an existing sheet without printing first. Drag the crop box to match the outside edge of the 4 × 4 grid.
 - The app estimates paper color from the corners of each box. For unusual paper, use **Pick background** and click a clear patch. Connected flood fill spreads from the box edges and stops at colors that differ from the paper. Adjust tolerance for shadows or texture; lower it if light parts of the drawing disappear.

@@ -40,6 +40,7 @@
             <div class="landing-actions">
               <button class="landing-primary" data-view="play" type="button">Start exploring <span>→</span></button>
               <button class="landing-secondary" data-view="studio" type="button">Make a character <span>↗</span></button>
+              <button class="landing-secondary" id="homeExampleButton" type="button">See an example <span>✦</span></button>
             </div>
             <div class="landing-how"><span>✦</span><p>Find a glowing idol in each biome. Collect one to wake its unique boss and minions, then dash to befriend them. Befriend all five to reveal a giant idol at the island center and face the final guardian.</p></div>
             <div class="landing-progress"><span id="homeIdolProgress">0 of 5 guardians befriended</span><i><b id="homeIdolBar"></b></i></div>
@@ -120,9 +121,12 @@
 
             <section class="card how-card">
               <div class="how-icon">✎</div>
-              <div class="how-copy"><strong>Draw your own hero</strong><p>Print a grid, draw in the boxes, then bring it into the studio.</p></div>
+              <div class="how-copy"><strong>Draw your own hero</strong><p>Print the hero sheet, draw in the boxes, then bring it into the studio.</p></div>
               <button class="arrow-button" data-view="studio" type="button" aria-label="Open sprite studio">↗</button>
-              <button class="card-print" id="smallPrintButton" type="button">Get the drawing grid <span>→</span></button>
+              <div class="how-card-links">
+                <button class="card-print" id="smallPrintButton" type="button">Get the drawing grid <span>→</span></button>
+                <button class="card-print" id="playExampleButton" type="button">See an example <span>✦</span></button>
+              </div>
             </section>
 
             <div class="little-note"><span>✦</span><p>Your character is saved on this device, so your art will be here next time.</p></div>
@@ -213,6 +217,7 @@
                 </div>
                 <div class="direction-key"><span><b>↑</b> Up</span><span><b>→</b> Right</span><span><b>↓</b> Down</span><span><b>⚡</b> Dash</span></div>
                 <button class="primary-button full-button" id="studioPrintButton" type="button"><span>▤</span> Print my drawing grid <span class="button-end">↗</span></button>
+                <button class="see-example-button" id="studioExampleButton" type="button"><span>✦</span> See an example hero</button>
                 <button class="upload-existing-button" id="uploadExistingSheetButton" type="button"><span class="upload-existing-icon">↑</span><span><strong>Already have a sheet?</strong><small>Upload a photo from your device</small></span></button>
                 <div class="tiny-tip"><span>✦</span> Draw the dash poses lunging right; they animate toward your dash.</div>
               </div>
@@ -233,16 +238,39 @@
 
           <section class="studio-workspace" aria-label="Sprite sheet workspace">
             <div class="workspace-bar">
-              <div><strong id="workspaceTitle">Your drawing grid</strong><span id="workspaceSubtitle">A little practice sheet for your hero</span></div>
-              <div class="workspace-actions"><span class="paper-badge" id="paperBadge"><i></i> PRINTABLE SHEET</span><button class="text-button" id="clearPhotoButton" type="button" hidden>Clear photo</button></div>
+              <div><strong id="workspaceTitle">Your printable hero sheet</strong><span id="workspaceSubtitle">Print at 100%, draw in the 4 × 4 boxes, and snap a photo</span></div>
+              <div class="workspace-actions">
+                <div class="workspace-tabs" id="workspaceTabs" role="tablist" aria-label="Studio sheet preview">
+                  <button class="workspace-tab active" id="printableTabButton" type="button" role="tab" aria-selected="true">Printable sheet</button>
+                  <button class="workspace-tab" id="exampleTabButton" type="button" role="tab" aria-selected="false">Example hero</button>
+                </div>
+                <span class="paper-badge" id="paperBadge"><i></i> PRINTABLE SHEET</span>
+                <button class="text-button" id="clearPhotoButton" type="button" hidden>Clear photo</button>
+              </div>
             </div>
             <div class="workspace-body" id="workspaceBody">
               <div class="paper-preview" id="paperPreview">
-                <div class="paper-top"><div class="paper-brand"><span class="brand-mark mini-mark"><i></i><i></i><i></i><i></i></span> little<span>worlds</span></div><div class="paper-title">MY LITTLE HERO <span>✦</span></div><div class="paper-name-line">Name <i></i></div></div>
-                <div class="paper-instruction">Draw up, right, and down. In DASH, draw four right-facing lunges.</div>
-                <div class="paper-grid" id="paperGrid"></div>
-                <div class="paper-footer"><span><b>↑ → ↓</b> Left is flipped from right for you.</span><span>Color is welcome! <i>☺</i></span></div>
-                <div class="paper-url">LITTLE WORLDS · A TINY PLACE TO PLAY</div>
+                <a class="paper-sheet-frame" href="assets/MyHeroPrintable.pdf" target="_blank" rel="noopener" title="Open printable My Hero PDF">
+                  <img src="assets/MyHeroPrintablePreview.png" alt="My Hero printable drawing sheet with 4 rows: Up / Away, Right, Down / Towards, and Dash / Attack, plus an example thumbnail and instructions">
+                </a>
+                <div class="paper-sheet-actions">
+                  <a class="paper-action-link primary" href="assets/MyHeroPrintable.pdf" target="_blank" rel="noopener">Open / Print PDF ↗</a>
+                  <a class="paper-action-link" href="assets/MyHeroPrintable.pdf" download="MyHeroPrintable.pdf">Download PDF ↓</a>
+                  <a class="paper-action-link" href="assets/MyHeroPrintableDoc.docx" download="MyHeroPrintableDoc.docx">Word (.docx) ↓</a>
+                </div>
+              </div>
+              <div class="example-preview" id="examplePreview" hidden>
+                <div class="example-sheet-frame">
+                  <img src="assets/MyHeroSimpleExample.png" alt="Example hero sprite sheet showing a knight in 4 rows: Up / Away, Right, Down / Towards, and Dash / Attack">
+                </div>
+                <div class="example-caption">
+                  <strong>Example hero sheet</strong>
+                  <p>Draw four moments per row: <b>Up / Away ↑</b>, <b>Right →</b>, <b>Down / Towards ↓</b>, and <b>Dash / Attack</b>. Left-facing poses are flipped from your Right row automatically.</p>
+                </div>
+                <div class="paper-sheet-actions">
+                  <button class="paper-action-link primary" id="exampleToPrintableButton" type="button">View printable sheet →</button>
+                  <a class="paper-action-link" href="assets/MyHeroExampleDoc.docx" download="MyHeroExampleDoc.docx">Download example (.docx) ↓</a>
+                </div>
               </div>
               <div class="scan-workspace" id="scanWorkspace" hidden>
                 <div class="crop-stage" id="cropStage"><canvas id="cropCanvas" aria-label="Photo crop preview"></canvas><div class="crop-overlay" id="cropOverlay"><div class="crop-grid-guides"></div><span class="crop-corner tl"></span><span class="crop-corner tr"></span><span class="crop-corner bl"></span><span class="crop-corner br"></span><span class="crop-label">LINE UP THE 4 × 4 BOXES</span></div></div>
@@ -252,7 +280,7 @@
                   <label class="tolerance-control" for="backgroundTolerance"><span>Color tolerance <output id="toleranceValue">36</output></span><input id="backgroundTolerance" type="range" min="0" max="120" value="36"><small>Raise for shadows; lower if drawing lines fade.</small></label>
                   <label class="tolerance-control" for="edgeBuffer"><span>Box edge buffer <output id="edgeBufferValue">7%</output></span><input id="edgeBuffer" type="range" min="0" max="18" value="7"><small>Raise it if grid lines show at the sides.</small></label>
                 </div>
-                <div class="crop-footer"><div><strong>Match the printed boxes</strong><small>Move the box or drag any corner. The guide lines should sit on the grid lines.</small><button class="text-button crop-reset" id="resetCropButton" type="button">Reset crop</button></div><button class="primary-button" id="useSheetButton" type="button">Use this drawing <span>→</span></button></div>
+                <div class="crop-footer"><div><strong>Match the 4 × 4 drawing boxes</strong><small>Move the box or drag any corner around the 16 drawing boxes (leave out the left label column).</small><button class="text-button crop-reset" id="resetCropButton" type="button">Reset crop</button></div><button class="primary-button" id="useSheetButton" type="button">Use this drawing <span>→</span></button></div>
               </div>
               <div class="imported-workspace" id="importedWorkspace" hidden>
                 <div class="sprite-preview-board"><div class="sprite-preview-header"><span class="preview-check">✓</span><div><strong>Looking good!</strong><small>Click a frame to zoom in or erase stray background.</small></div><button class="text-button" id="adjustPhotoButton" type="button">Adjust crop & color</button></div>
@@ -272,7 +300,16 @@
         </div>
       </section>
     </main>
-    <footer class="site-footer"><span>little<span>worlds</span> <i>✦</i> made for little imaginations</span><span>Everything stays on this device.</span></footer>
+    <footer class="site-footer">
+      <span>little<span>worlds</span> <i>✦</i> made for little imaginations</span>
+      <span class="footer-links">
+        <a class="footer-share-link" href="assets/LittleWorldsShareCards.pdf" target="_blank" rel="noopener">Share cards (PDF)</a>
+        <span aria-hidden="true">·</span>
+        <a class="footer-share-link" href="assets/LittleWorldsShareCardsDoc.docx" download="LittleWorldsShareCardsDoc.docx">Word (.docx)</a>
+        <span aria-hidden="true">·</span>
+        <span>Everything stays on this device.</span>
+      </span>
+    </footer>
   </div>
 
   <dialog class="frame-dialog" id="frameDialog" aria-labelledby="frameDialogTitle">
@@ -291,8 +328,8 @@
     </div>
   </dialog>
 
-  <section id="printSheet" aria-label="Printable blank 4 by 4 drawing grid">
-    <div class="print-grid" id="printGrid"></div>
+  <section id="printSheet" aria-label="Printable My Hero drawing sheet">
+    <img class="print-sheet-image" src="assets/MyHeroPrintablePreview.png" alt="My Hero printable drawing sheet">
   </section>
   <script src="app.js?v=blank-4x4-grid"></script>
 </body>
