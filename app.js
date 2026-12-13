@@ -107,6 +107,7 @@
   let edgeBuffer = 7;
   let pickingBackground = false;
   let recalculateTimer = 0;
+  let cropLiveTimer = 0;
   let processingVersion = 0;
   let currentDetailFrame = -1;
   let frameEditorOpen = false;
@@ -371,16 +372,16 @@
   $$('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
   $('.brand').addEventListener('click', event => { event.preventDefault(); showView('home'); });
 
-  function showStepTwo() {
+  function showStepTwo(scrollToStep = true) {
     $('#stepOne').classList.remove('current');
     $('#stepTwo').classList.add('current');
     $('#drawStep').hidden = true;
     $('#bringStep').hidden = false;
     $('#bringStep').classList.add('step-active');
-    $('#bringStep').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (scrollToStep) $('#bringStep').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function resetStudio() {
-    window.clearTimeout(recalculateTimer); processingVersion++;
+    window.clearTimeout(recalculateTimer); window.clearTimeout(cropLiveTimer); processingVersion++;
     photoImage = null; crop = null; cropDrag = null;
     pickingBackground = false; cropStage.classList.remove('sampling');
     $('#pickBackgroundButton').classList.remove('active');
@@ -419,7 +420,7 @@
   });
 
   function loadPhoto(file) {
-    window.clearTimeout(recalculateTimer); processingVersion++;
+    window.clearTimeout(recalculateTimer); window.clearTimeout(cropLiveTimer); processingVersion++;
     const reader = new FileReader();
     reader.onload = () => {
       const image = new Image();
@@ -441,7 +442,8 @@
         $('#workspaceTitle').textContent = 'Adjust your drawing';
         $('#workspaceSubtitle').textContent = 'Fit the crop to the 4 × 4 drawing boxes and choose the paper color';
         $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 drawing boxes (leave out the left label column).';
-        initCrop(); showStepTwo(); drawCropPhoto();
+        initCrop(); showStepTwo(false); drawCropPhoto(); renderLiveCropPreview();
+        $('#scanWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
       image.onerror = () => window.alert('That picture could not be opened. Try a JPG or PNG image.');
       image.src = reader.result;
@@ -458,12 +460,23 @@
     const height = width / gridAspect;
     crop = { x: (w - width) / 2, y: (h - height) / 2, w: width, h: height };
   }
-  $('#resetCropButton').addEventListener('click', () => { if (photoImage) { initCrop(); positionCropOverlay(); } });
+  $('#resetCropButton').addEventListener('click', () => {
+    if (photoImage) { initCrop(); positionCropOverlay(); scheduleCropLivePreview(); }
+  });
+
+  const cropGridGuides = $('#cropGridGuides');
+  if (cropGridGuides) {
+    cropGridGuides.replaceChildren(...Array.from({ length: SHEET_FRAME_COUNT }, () => {
+      const cell = document.createElement('div');
+      cell.className = 'crop-cell-guide';
+      return cell;
+    }));
+  }
 
   function drawCropPhoto() {
     if (!photoImage || $('#scanWorkspace').hidden) return;
-    const availableW = Math.max(240, cropStage.clientWidth || 620);
-    const availableH = Math.max(200, Math.min(440, window.innerHeight * .53));
+    const availableW = Math.max(220, (cropStage.clientWidth || 620) - 32);
+    const availableH = Math.max(200, Math.min(440, window.innerHeight * .52));
     const scale = Math.min(availableW / photoImage.naturalWidth, availableH / photoImage.naturalHeight, 1);
     const w = Math.max(1, Math.round(photoImage.naturalWidth * scale));
     const h = Math.max(1, Math.round(photoImage.naturalHeight * scale));
@@ -471,6 +484,7 @@
     cropCanvas.style.width = `${w}px`; cropCanvas.style.height = `${h}px`;
     cropCtx.clearRect(0, 0, w, h); cropCtx.drawImage(photoImage, 0, 0, w, h);
     positionCropOverlay();
+    scheduleCropLivePreview();
   }
 
   function positionCropOverlay() {
@@ -525,8 +539,9 @@
       };
     }
     positionCropOverlay();
+    scheduleCropLivePreview();
   });
-  const stopCropDrag = () => { cropDrag = null; };
+  const stopCropDrag = () => { cropDrag = null; scheduleCropLivePreview(); };
   cropOverlay.addEventListener('pointerup', stopCropDrag);
   cropOverlay.addEventListener('pointercancel', stopCropDrag);
 
@@ -539,6 +554,8 @@
     $('#paperColorStatus').textContent = color
       ? `Sampled ${toHex(color)} · flood fill starts with this color`
       : 'Automatic · we’ll read each box edge';
+    if ($('#resetBackgroundButton')) $('#resetBackgroundButton').hidden = !color;
+    cropOverlay?.style.setProperty('--edge-buffer', `${edgeBuffer}%`);
     $('#backgroundTolerance').value = String(backgroundTolerance);
     $('#toleranceValue').value = String(backgroundTolerance);
     $('#toleranceValue').textContent = String(backgroundTolerance);
@@ -557,11 +574,18 @@
   }
   $('#pickBackgroundButton').addEventListener('click', () => {
     if (!photoImage) return;
-    pickingBackground = true;
-    cropStage.classList.add('sampling');
-    $('#pickBackgroundButton').classList.add('active');
-    $('#pickBackgroundButton').querySelector('span').textContent = 'Click the paper color…';
-    $('#paperColorStatus').textContent = 'Click a clear patch of paper in the photo';
+    pickingBackground = !pickingBackground;
+    cropStage.classList.toggle('sampling', pickingBackground);
+    $('#pickBackgroundButton').classList.toggle('active', pickingBackground);
+    $('#pickBackgroundButton').querySelector('span').textContent = pickingBackground ? 'Tap paper color…' : 'Pick background';
+    if (pickingBackground) $('#paperColorStatus').textContent = 'Tap a clear patch of paper in the photo';
+    else updateBackgroundControls();
+  });
+  $('#resetBackgroundButton')?.addEventListener('click', () => {
+    sampledBackground = null;
+    updateBackgroundControls();
+    scheduleCropLivePreview();
+    markPreviewDirty();
   });
   cropStage.addEventListener('click', event => {
     if (!pickingBackground || event.target !== cropCanvas || !photoImage) return;
@@ -577,29 +601,34 @@
     $('#pickBackgroundButton').classList.remove('active');
     $('#pickBackgroundButton').querySelector('span').textContent = 'Pick background';
     updateBackgroundControls();
+    scheduleCropLivePreview();
   });
   $('#backgroundTolerance').addEventListener('input', event => {
     backgroundTolerance = Number(event.target.value);
     updateBackgroundControls();
+    scheduleCropLivePreview();
     markPreviewDirty();
   });
   $('#previewTolerance').addEventListener('input', event => {
     backgroundTolerance = Number(event.target.value);
     updateBackgroundControls();
+    scheduleCropLivePreview();
     markPreviewDirty();
   });
   $('#edgeBuffer').addEventListener('input', event => {
     edgeBuffer = Number(event.target.value);
     updateBackgroundControls();
+    scheduleCropLivePreview();
     markPreviewDirty();
   });
   $('#previewBuffer').addEventListener('input', event => {
     edgeBuffer = Number(event.target.value);
     updateBackgroundControls();
+    scheduleCropLivePreview();
     markPreviewDirty();
   });
   $('#recalculatePreviewButton').addEventListener('click', recalculatePreview);
-  $('#paperRemoval').addEventListener('change', markPreviewDirty);
+  $('#paperRemoval').addEventListener('change', () => { scheduleCropLivePreview(); markPreviewDirty(); });
 
   $('#useSheetButton').addEventListener('click', () => {
     if (!photoImage || !crop) return;
@@ -645,6 +674,53 @@
     $('#previewStatus').textContent = 'Recalculating 16 drawings and mirrored poses…';
     $('#recalculatePreviewButton').disabled = true;
     buildProcessedFrames();
+  }
+
+  function processCellCanvas(sourceImage, sx, sy, sw, sh, insetRatio, removePaper, paperSample, tolerance) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    const insetX = sw * insetRatio, insetY = sh * insetRatio;
+    ctx.drawImage(sourceImage, sx + insetX, sy + insetY, Math.max(1, sw - insetX * 2), Math.max(1, sh - insetY * 2), 0, 0, 64, 64);
+    if (removePaper) floodRemovePaper(ctx, paperSample || estimateEdgePaper(ctx), tolerance);
+    return c;
+  }
+
+  function scheduleCropLivePreview() {
+    if (!photoImage || !crop || $('#scanWorkspace').hidden) return;
+    window.clearTimeout(cropLiveTimer);
+    cropLiveTimer = window.setTimeout(renderLiveCropPreview, 50);
+  }
+
+  function renderLiveCropPreview() {
+    const liveCanvas = $('#cropLiveCanvas');
+    if (!liveCanvas || !photoImage || !crop || $('#scanWorkspace').hidden) return;
+    const lctx = liveCanvas.getContext('2d');
+    const cellW = crop.w / FRAME_COLUMNS, cellH = crop.h / SHEET_ROWS.length;
+    const remove = $('#paperRemoval').checked;
+    const insetRatio = edgeBuffer / 100;
+    lctx.clearRect(0, 0, 256, 256);
+    for (let row = 0; row < SHEET_ROWS.length; row++) {
+      for (let col = 0; col < FRAME_COLUMNS; col++) {
+        const processed = processCellCanvas(
+          photoImage,
+          crop.x + col * cellW,
+          crop.y + row * cellH,
+          cellW,
+          cellH,
+          insetRatio,
+          remove,
+          sampledBackground,
+          backgroundTolerance
+        );
+        lctx.drawImage(processed, col * 64, row * 64, 64, 64);
+      }
+    }
+    const status = $('#cropLiveStatus');
+    if (status) {
+      status.textContent = `Tolerance ${backgroundTolerance} · Edge trim ${edgeBuffer}% — checkerboard shows erased paper; shaded edges show trimmed border.`;
+    }
   }
 
   function buildProcessedFrames() {
@@ -697,13 +773,8 @@
       const processed = new Image();
       processed.onload = () => ready(index, processed);
       source.onload = () => {
-        const c = document.createElement('canvas'); c.width = c.height = 64;
-        const ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.imageSmoothingEnabled = true;
-        const insetX = source.naturalWidth * insetRatio, insetY = source.naturalHeight * insetRatio;
-        ctx.drawImage(source, insetX, insetY, source.naturalWidth - insetX * 2, source.naturalHeight - insetY * 2, 0, 0, 64, 64);
-        if (remove) floodRemovePaper(ctx, paperSample || estimateEdgePaper(ctx), tolerance);
-        applyManualErasures(ctx, index);
+        const c = processCellCanvas(source, 0, 0, source.naturalWidth, source.naturalHeight, insetRatio, remove, paperSample, tolerance);
+        applyManualErasures(c.getContext('2d', { willReadFrequently: true }), index);
         processed.src = c.toDataURL('image/png');
       };
       source.src = src;
@@ -1488,7 +1559,12 @@
         if (dashing) {
           ctx.save();
           ctx.translate(sx, drawY + 19);
-          ctx.rotate(Math.atan2(player.dashDY, player.dashDX));
+          if (player.dashDX < 0) {
+            ctx.rotate(Math.atan2(-player.dashDY, -player.dashDX));
+            ctx.scale(-1, 1);
+          } else {
+            ctx.rotate(Math.atan2(player.dashDY, player.dashDX));
+          }
           ctx.drawImage(frame, -18, -19, 36, 38);
           ctx.restore();
         } else ctx.drawImage(frame, drawX, drawY, 36, 38);

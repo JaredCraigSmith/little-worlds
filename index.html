@@ -273,12 +273,24 @@
                 </div>
               </div>
               <div class="scan-workspace" id="scanWorkspace" hidden>
-                <div class="crop-stage" id="cropStage"><canvas id="cropCanvas" aria-label="Photo crop preview"></canvas><div class="crop-overlay" id="cropOverlay"><div class="crop-grid-guides"></div><span class="crop-corner tl"></span><span class="crop-corner tr"></span><span class="crop-corner bl"></span><span class="crop-corner br"></span><span class="crop-label">LINE UP THE 4 × 4 BOXES</span></div></div>
+                <div class="crop-stage" id="cropStage"><canvas id="cropCanvas" aria-label="Photo crop preview"></canvas><div class="crop-overlay" id="cropOverlay"><div class="crop-grid-guides" id="cropGridGuides"></div><span class="crop-corner tl" aria-label="Resize top-left corner"></span><span class="crop-corner tr" aria-label="Resize top-right corner"></span><span class="crop-corner bl" aria-label="Resize bottom-left corner"></span><span class="crop-corner br" aria-label="Resize bottom-right corner"></span><span class="crop-label">LINE UP THE 4 × 4 BOXES</span></div></div>
                 <div class="crop-tools">
                   <div class="paper-pick-copy"><strong>Paper color <span class="paper-swatch" id="paperSwatch"></span></strong><small id="paperColorStatus" aria-live="polite">Automatic · we’ll read each box edge</small></div>
-                  <button class="sample-color-button" id="pickBackgroundButton" type="button">◎ <span>Pick background</span></button>
+                  <div class="paper-pick-actions">
+                    <button class="sample-color-button" id="pickBackgroundButton" type="button">◎ <span>Pick background</span></button>
+                    <button class="text-button auto-paper-button" id="resetBackgroundButton" type="button" hidden>Auto</button>
+                  </div>
                   <label class="tolerance-control" for="backgroundTolerance"><span>Color tolerance <output id="toleranceValue">36</output></span><input id="backgroundTolerance" type="range" min="0" max="120" value="36"><small>Raise for shadows; lower if drawing lines fade.</small></label>
-                  <label class="tolerance-control" for="edgeBuffer"><span>Box edge buffer <output id="edgeBufferValue">7%</output></span><input id="edgeBuffer" type="range" min="0" max="18" value="7"><small>Raise it if grid lines show at the sides.</small></label>
+                  <label class="tolerance-control" for="edgeBuffer"><span>Box edge buffer <output id="edgeBufferValue">7%</output></span><input id="edgeBuffer" type="range" min="0" max="18" value="7"><small>Shaded border shows how much of each box is trimmed.</small></label>
+                </div>
+                <div class="crop-live-preview" id="cropLivePreview">
+                  <div class="crop-live-thumb">
+                    <canvas id="cropLiveCanvas" width="256" height="256" aria-label="Live cutout preview of all 16 boxes"></canvas>
+                  </div>
+                  <div class="crop-live-copy">
+                    <strong>Live cutout preview</strong>
+                    <small id="cropLiveStatus">Checkerboard shows erased paper. Shaded box borders show trimmed edges.</small>
+                  </div>
                 </div>
                 <div class="crop-footer"><div><strong>Match the 4 × 4 drawing boxes</strong><small>Move the box or drag any corner around the 16 drawing boxes (leave out the left label column).</small><button class="text-button crop-reset" id="resetCropButton" type="button">Reset crop</button></div><button class="primary-button" id="useSheetButton" type="button">Use this drawing <span>→</span></button></div>
               </div>
