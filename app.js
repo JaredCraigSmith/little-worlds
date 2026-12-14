@@ -270,7 +270,7 @@
     }
   }
 
-  const PRINTABLE_SHEET_URL = 'assets/MyHeroPrintable.pdf';
+  const PRINTABLE_SHEET_URL = 'assets/MyHeroPrintable.pdf?v=qr-20261213';
   let studioPreviewTab = 'printable';
 
   function openPrint() {
