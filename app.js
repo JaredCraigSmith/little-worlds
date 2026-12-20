@@ -102,9 +102,12 @@
   let photoImage = null;
   let crop = null;
   let cropDrag = null;
+  const DEFAULT_EDGE_BUFFER = 7;
+  const MAX_EDGE_BUFFER = 25;
+  const EDGE_SIDES = ['top', 'left', 'right', 'bottom'];
   let sampledBackground = null;
   let backgroundTolerance = 36;
-  let edgeBuffer = 7;
+  let edgeBuffer = { top: DEFAULT_EDGE_BUFFER, right: DEFAULT_EDGE_BUFFER, bottom: DEFAULT_EDGE_BUFFER, left: DEFAULT_EDGE_BUFFER };
   let pickingBackground = false;
   let recalculateTimer = 0;
   let cropLiveTimer = 0;
@@ -222,10 +225,35 @@
     buildProcessedFrames();
   }
 
+  function normalizeEdgeBuffer(value) {
+    const clean = v => {
+      const n = Number(v);
+      return clamp(Math.round(Number.isFinite(n) ? n : DEFAULT_EDGE_BUFFER), 0, MAX_EDGE_BUFFER);
+    };
+    if (value && typeof value === 'object') {
+      return {
+        top: clean(value.top),
+        right: clean(value.right),
+        bottom: clean(value.bottom),
+        left: clean(value.left)
+      };
+    }
+    const uniform = clean(value);
+    return { top: uniform, right: uniform, bottom: uniform, left: uniform };
+  }
+  function isDefaultEdgeBuffer(buffer) {
+    return EDGE_SIDES.every(side => buffer[side] === DEFAULT_EDGE_BUFFER);
+  }
+  function formatEdgeBufferSummary(buffer) {
+    const allEqual = EDGE_SIDES.every(side => buffer[side] === buffer.top);
+    return allEqual
+      ? `${buffer.top}%`
+      : `T ${buffer.top}% · L ${buffer.left}% · R ${buffer.right}% · B ${buffer.bottom}%`;
+  }
   function saveSprite() {
     if (!baseFrames?.length || testPlayerMode) return;
     const existing = safeLoad();
-    safeSave({ ...existing, name: $('#heroName').value.trim().slice(0, 18) || 'Pip', baseFrames, dashFrameCount: DASH_FRAME_COUNT, sheetUploaded: hasUploadedSheet, manualEraseMasks: manualEraseMasks.map(mask => [...mask]), paperRemoval: $('#paperRemoval').checked, backgroundColor: sampledBackground, backgroundTolerance, edgeBuffer });
+    safeSave({ ...existing, name: $('#heroName').value.trim().slice(0, 18) || 'Pip', baseFrames, dashFrameCount: DASH_FRAME_COUNT, sheetUploaded: hasUploadedSheet, manualEraseMasks: manualEraseMasks.map(mask => [...mask]), paperRemoval: $('#paperRemoval').checked, backgroundColor: sampledBackground, backgroundTolerance, edgeBuffer: { ...edgeBuffer } });
   }
 
   function restoreSprite() {
@@ -250,7 +278,7 @@
       $('#paperRemoval').checked = data.paperRemoval !== false;
       sampledBackground = data.backgroundColor && ['r', 'g', 'b'].every(key => Number.isFinite(data.backgroundColor[key])) ? data.backgroundColor : null;
       backgroundTolerance = clamp(Number(data.backgroundTolerance ?? 36), 0, 120);
-      edgeBuffer = clamp(Number(data.edgeBuffer ?? 7), 0, 18);
+      edgeBuffer = normalizeEdgeBuffer(data.edgeBuffer);
       buildProcessedFrames();
     } else installSampleSprite();
     updateBackgroundControls();
@@ -392,17 +420,67 @@
     $('#importedWorkspace').hidden = true;
     $('#clearPhotoButton').hidden = true;
     $('#clearPhotoButton').textContent = 'Clear photo';
+    $('#adjustPhotoButton').textContent = 'Adjust crop & color';
     setStudioPreviewTab('printable');
     $('#stepOne').classList.add('current'); $('#stepTwo').classList.remove('current');
     $('#drawStep').hidden = false;
     $('#bringStep').hidden = true;
     $('#bringStep').classList.remove('step-active');
   }
-  $('#clearPhotoButton').addEventListener('click', resetStudio);
-  $('#adjustPhotoButton').addEventListener('click', () => {
-    $('#scanWorkspace').hidden = false; $('#importedWorkspace').hidden = true;
-    $('#workspaceTitle').textContent = 'Adjust your drawing'; $('#workspaceSubtitle').textContent = 'Fit the crop to the boxes and choose the paper color';
+  function openCropWorkspace() {
+    $('#paperPreview').hidden = true;
+    $('#examplePreview').hidden = true;
+    $('#workspaceTabs').hidden = true;
+    $('#scanWorkspace').hidden = false;
+    $('#importedWorkspace').hidden = true;
+    $('#clearPhotoButton').hidden = false;
+    $('#adjustPhotoButton').textContent = 'Adjust crop & color';
+    $('#paperBadge').innerHTML = '<i></i> PHOTO CROP';
+    $('#workspaceTitle').textContent = 'Adjust your drawing';
+    $('#workspaceSubtitle').textContent = 'Fit the crop to the 4 × 4 drawing boxes and adjust each edge buffer';
+    $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 drawing boxes (leave out the left label column).';
+    showStepTwo(false);
     drawCropPhoto();
+    renderLiveCropPreview();
+    $('#scanWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function openAlignmentEditor() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    showView('studio');
+    if (photoImage && crop) {
+      openCropWorkspace();
+      return;
+    }
+    if (baseFrames?.length) {
+      $('#paperPreview').hidden = true;
+      $('#examplePreview').hidden = true;
+      $('#workspaceTabs').hidden = true;
+      $('#scanWorkspace').hidden = true;
+      $('#importedWorkspace').hidden = false;
+      $('#clearPhotoButton').hidden = true;
+      $('#adjustPhotoButton').textContent = 'Upload photo to re-crop';
+      $('#paperBadge').innerHTML = '<i></i> CUTOUT REVIEW';
+      $('#workspaceTitle').textContent = 'Edit your hero alignment';
+      $('#workspaceSubtitle').textContent = 'Fine-tune tolerance, individual edge buffers, or erase stray background';
+      $('#workspaceNote').innerHTML = '<span>✦</span> Tweak any edge buffer or erase stray pixels below. To move the outer crop box, choose “Upload photo to re-crop”.';
+      showStepTwo(false);
+      updateBackgroundControls();
+      renderSpritePreview();
+      $('#importedWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    showStepTwo(true);
+  }
+  $('#clearPhotoButton').addEventListener('click', resetStudio);
+  $('#editAlignmentButton')?.addEventListener('click', openAlignmentEditor);
+  $('#adjustPhotoButton').addEventListener('click', () => {
+    if (photoImage && crop) {
+      openCropWorkspace();
+    } else {
+      $('#sheetInput').click();
+    }
   });
 
   const fileInput = $('#sheetInput');
@@ -432,18 +510,8 @@
         $('#pickBackgroundButton').classList.remove('active');
         $('#pickBackgroundButton').querySelector('span').textContent = 'Pick background';
         updateBackgroundControls();
-        $('#paperPreview').hidden = true;
-        $('#examplePreview').hidden = true;
-        $('#workspaceTabs').hidden = true;
-        $('#scanWorkspace').hidden = false;
-        $('#importedWorkspace').hidden = true;
-        $('#clearPhotoButton').hidden = false;
-        $('#paperBadge').innerHTML = '<i></i> PHOTO CROP';
-        $('#workspaceTitle').textContent = 'Adjust your drawing';
-        $('#workspaceSubtitle').textContent = 'Fit the crop to the 4 × 4 drawing boxes and choose the paper color';
-        $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 drawing boxes (leave out the left label column).';
-        initCrop(); showStepTwo(false); drawCropPhoto(); renderLiveCropPreview();
-        $('#scanWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        initCrop();
+        openCropWorkspace();
       };
       image.onerror = () => window.alert('That picture could not be opened. Try a JPG or PNG image.');
       image.src = reader.result;
@@ -555,19 +623,28 @@
       ? `Sampled ${toHex(color)} · flood fill starts with this color`
       : 'Automatic · we’ll read each box edge';
     if ($('#resetBackgroundButton')) $('#resetBackgroundButton').hidden = !color;
-    cropOverlay?.style.setProperty('--edge-buffer', `${edgeBuffer}%`);
+    for (const side of EDGE_SIDES) {
+      const val = edgeBuffer[side];
+      const cap = side[0].toUpperCase() + side.slice(1);
+      cropOverlay?.style.setProperty(`--edge-buffer-${side}`, `${val}%`);
+      const cropInput = $(`#edgeBuffer${cap}`);
+      const cropOutput = $(`#edgeBuffer${cap}Value`);
+      if (cropInput) cropInput.value = String(val);
+      if (cropOutput) { cropOutput.value = `${val}%`; cropOutput.textContent = `${val}%`; }
+      const previewInput = $(`#previewBuffer${cap}`);
+      const previewOutput = $(`#previewBuffer${cap}Value`);
+      if (previewInput) previewInput.value = String(val);
+      if (previewOutput) { previewOutput.value = `${val}%`; previewOutput.textContent = `${val}%`; }
+    }
+    const atDefault = isDefaultEdgeBuffer(edgeBuffer);
+    if ($('#resetEdgeBufferButton')) $('#resetEdgeBufferButton').disabled = atDefault;
+    if ($('#resetPreviewBufferButton')) $('#resetPreviewBufferButton').disabled = atDefault;
     $('#backgroundTolerance').value = String(backgroundTolerance);
     $('#toleranceValue').value = String(backgroundTolerance);
     $('#toleranceValue').textContent = String(backgroundTolerance);
-    $('#edgeBuffer').value = String(edgeBuffer);
-    $('#edgeBufferValue').value = `${edgeBuffer}%`;
-    $('#edgeBufferValue').textContent = `${edgeBuffer}%`;
     $('#previewTolerance').value = String(backgroundTolerance);
     $('#previewToleranceValue').value = String(backgroundTolerance);
     $('#previewToleranceValue').textContent = String(backgroundTolerance);
-    $('#previewBuffer').value = String(edgeBuffer);
-    $('#previewBufferValue').value = `${edgeBuffer}%`;
-    $('#previewBufferValue').textContent = `${edgeBuffer}%`;
   }
   function toHex(color) {
     return `#${[color.r, color.g, color.b].map(value => Math.round(value).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
@@ -615,18 +692,24 @@
     scheduleCropLivePreview();
     markPreviewDirty();
   });
-  $('#edgeBuffer').addEventListener('input', event => {
-    edgeBuffer = Number(event.target.value);
+  $$('[data-edge-side]').forEach(input => {
+    input.addEventListener('input', event => {
+      const side = event.target.dataset.edgeSide;
+      if (!EDGE_SIDES.includes(side)) return;
+      edgeBuffer = { ...edgeBuffer, [side]: clamp(Math.round(Number(event.target.value)), 0, MAX_EDGE_BUFFER) };
+      updateBackgroundControls();
+      scheduleCropLivePreview();
+      markPreviewDirty();
+    });
+  });
+  function resetEdgeBuffer() {
+    edgeBuffer = { top: DEFAULT_EDGE_BUFFER, right: DEFAULT_EDGE_BUFFER, bottom: DEFAULT_EDGE_BUFFER, left: DEFAULT_EDGE_BUFFER };
     updateBackgroundControls();
     scheduleCropLivePreview();
     markPreviewDirty();
-  });
-  $('#previewBuffer').addEventListener('input', event => {
-    edgeBuffer = Number(event.target.value);
-    updateBackgroundControls();
-    scheduleCropLivePreview();
-    markPreviewDirty();
-  });
+  }
+  $('#resetEdgeBufferButton')?.addEventListener('click', resetEdgeBuffer);
+  $('#resetPreviewBufferButton')?.addEventListener('click', resetEdgeBuffer);
   $('#recalculatePreviewButton').addEventListener('click', recalculatePreview);
   $('#paperRemoval').addEventListener('change', () => { scheduleCropLivePreview(); markPreviewDirty(); });
 
@@ -657,6 +740,8 @@
     $('#recalculatePreviewButton').disabled = true;
     buildProcessedFrames();
     $('#scanWorkspace').hidden = true; $('#importedWorkspace').hidden = false;
+    $('#adjustPhotoButton').textContent = 'Adjust crop & color';
+    $('#paperBadge').innerHTML = '<i></i> CUTOUT REVIEW';
     $('#workspaceTitle').textContent = 'Your hero, in 20 little moments'; $('#workspaceSubtitle').textContent = 'Four dash poses animate during your attack';
     $('#workspaceNote').innerHTML = '<span>✦</span> Your drawing is saved on this device. Head back to the island and start exploring!';
   });
@@ -676,13 +761,18 @@
     buildProcessedFrames();
   }
 
-  function processCellCanvas(sourceImage, sx, sy, sw, sh, insetRatio, removePaper, paperSample, tolerance) {
+  function processCellCanvas(sourceImage, sx, sy, sw, sh, buffer, removePaper, paperSample, tolerance) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingEnabled = true;
-    const insetX = sw * insetRatio, insetY = sh * insetRatio;
-    ctx.drawImage(sourceImage, sx + insetX, sy + insetY, Math.max(1, sw - insetX * 2), Math.max(1, sh - insetY * 2), 0, 0, 64, 64);
+    const insetTop = sh * (buffer.top / 100);
+    const insetRight = sw * (buffer.right / 100);
+    const insetBottom = sh * (buffer.bottom / 100);
+    const insetLeft = sw * (buffer.left / 100);
+    const cropW = Math.max(1, sw - insetLeft - insetRight);
+    const cropH = Math.max(1, sh - insetTop - insetBottom);
+    ctx.drawImage(sourceImage, sx + insetLeft, sy + insetTop, cropW, cropH, 0, 0, 64, 64);
     if (removePaper) floodRemovePaper(ctx, paperSample || estimateEdgePaper(ctx), tolerance);
     return c;
   }
@@ -699,7 +789,7 @@
     const lctx = liveCanvas.getContext('2d');
     const cellW = crop.w / FRAME_COLUMNS, cellH = crop.h / SHEET_ROWS.length;
     const remove = $('#paperRemoval').checked;
-    const insetRatio = edgeBuffer / 100;
+    const bufferSnapshot = { ...edgeBuffer };
     lctx.clearRect(0, 0, 256, 256);
     for (let row = 0; row < SHEET_ROWS.length; row++) {
       for (let col = 0; col < FRAME_COLUMNS; col++) {
@@ -709,7 +799,7 @@
           crop.y + row * cellH,
           cellW,
           cellH,
-          insetRatio,
+          bufferSnapshot,
           remove,
           sampledBackground,
           backgroundTolerance
@@ -719,7 +809,7 @@
     }
     const status = $('#cropLiveStatus');
     if (status) {
-      status.textContent = `Tolerance ${backgroundTolerance} · Edge trim ${edgeBuffer}% — checkerboard shows erased paper; shaded edges show trimmed border.`;
+      status.textContent = `Tolerance ${backgroundTolerance} · Edge trim ${formatEdgeBufferSummary(bufferSnapshot)} — checkerboard shows erased paper; shaded edges show trimmed border.`;
     }
   }
 
@@ -728,7 +818,7 @@
     const remove = $('#paperRemoval').checked;
     const paperSample = sampledBackground;
     const tolerance = backgroundTolerance;
-    const insetRatio = edgeBuffer / 100;
+    const bufferSnapshot = { ...edgeBuffer };
     const nextFrames = new Array(SHEET_FRAME_COUNT);
     let pending = baseFrames.length;
     const finish = frames => {
@@ -773,7 +863,7 @@
       const processed = new Image();
       processed.onload = () => ready(index, processed);
       source.onload = () => {
-        const c = processCellCanvas(source, 0, 0, source.naturalWidth, source.naturalHeight, insetRatio, remove, paperSample, tolerance);
+        const c = processCellCanvas(source, 0, 0, source.naturalWidth, source.naturalHeight, bufferSnapshot, remove, paperSample, tolerance);
         applyManualErasures(c.getContext('2d', { willReadFrequently: true }), index);
         processed.src = c.toDataURL('image/png');
       };

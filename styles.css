@@ -190,7 +190,7 @@
 .crop-corner.br{right:-9px;bottom:-9px}
 .crop-grid-guides{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr)}
 .crop-cell-guide{position:relative;overflow:hidden}
-.crop-cell-guide::after{content:"";position:absolute;inset:var(--edge-buffer,7%);border:1px dashed rgba(124,238,160,.94);box-shadow:0 0 0 320px rgba(224,108,86,.24);pointer-events:none}
+.crop-cell-guide::after{content:"";position:absolute;inset:var(--edge-buffer-top,7%) var(--edge-buffer-right,7%) var(--edge-buffer-bottom,7%) var(--edge-buffer-left,7%);border:1px dashed rgba(124,238,160,.94);box-shadow:0 0 0 320px rgba(224,108,86,.24);pointer-events:none}
 .paper-pick-actions{display:flex;align-items:center;gap:6px}
 .auto-paper-button{padding:4px 6px;font-size:9px}
 .auto-paper-button[hidden]{display:none}
@@ -223,4 +223,45 @@
   .crop-footer .primary-button{width:100%;min-height:40px;font-size:11px}
   .sprite-adjust-bar{grid-template-columns:1fr;gap:10px}
   .recalculate-button{grid-column:1;grid-row:auto;justify-self:stretch;min-height:36px;font-size:10px}
+}
+
+/* Individual per-side edge buffers and in-game Edit alignment action. */
+.game-actions{flex-wrap:wrap;justify-content:flex-end}
+.edit-alignment-button{padding:7px 10px;border:1px solid #d7e5d8;border-radius:8px;background:#f5faf4;color:#477355;font-size:10px;font-weight:700;transition:background .18s,border-color .18s}
+.edit-alignment-button:hover{border-color:#9fc0a2;background:#ebf5e9}
+.edit-alignment-button span{margin-right:4px;font-size:12px}
+.crop-tools{grid-template-columns:minmax(130px,1fr) auto minmax(145px,1.2fr)}
+.sprite-adjust-bar{grid-template-columns:minmax(130px,1fr) minmax(150px,1.2fr) auto}
+.edge-buffer-control{grid-column:1/-1;padding-top:9px;border-top:1px solid #e9eee6}
+.edge-buffer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.edge-buffer-head strong{font:800 9.5px Nunito,sans-serif;color:#526458}
+.edge-buffer-reset{padding:2px 6px;font-size:8.5px;color:#5d8064;border-radius:6px}
+.edge-buffer-reset:hover:not(:disabled){background:#eef5ec}
+.edge-buffer-reset:disabled{opacity:.45;cursor:default}
+.edge-buffer-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.edge-side-control span{font-size:8.5px;font-weight:700;color:#627368}
+.edge-buffer-control>small{display:block;margin-top:5px;color:#939f95;font-size:7.5px;line-height:1.35}
+@media(max-width:1050px){
+  .crop-tools{grid-template-columns:minmax(0,1fr) auto}
+  .crop-tools>.tolerance-control{grid-column:1/-1}
+  .sprite-adjust-bar{grid-template-columns:minmax(0,1fr) auto}
+  .sprite-adjust-bar>.tolerance-control{grid-column:1/-1}
+  .recalculate-button{grid-column:2;grid-row:1;justify-self:end}
+}
+@media(max-width:760px){
+  .edge-buffer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .crop-tools .edge-side-control,.sprite-adjust-bar .edge-side-control{grid-column:auto}
+  .edge-buffer-head strong{font-size:10.5px}
+  .edge-buffer-reset{font-size:9.5px;padding:4px 8px}
+  .edge-side-control span{font-size:9.5px}
+  .edge-side-control output{min-width:32px;height:21px;font-size:10px;line-height:21px}
+  .edge-side-control input{height:28px;margin-top:4px}
+  .edge-buffer-control>small{font-size:8.5px;margin-top:6px}
+  .sprite-adjust-bar{grid-template-columns:1fr;gap:10px}
+  .recalculate-button{grid-column:1;grid-row:auto;justify-self:stretch}
+}
+@media(max-width:460px){
+  .game-bottomline{flex-wrap:wrap;padding:7px 0;gap:6px}
+  .game-actions{gap:6px}
+  .edit-alignment-button,.restart-everything-button{padding:6px 8px;font-size:9px}
 }

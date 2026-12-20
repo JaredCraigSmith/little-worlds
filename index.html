@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=qr-20261213">
+  <link rel="stylesheet" href="styles.css?v=edge-align-20261220">
 </head>
 <body>
   <div class="app-shell">
@@ -174,6 +174,7 @@
               <div class="game-bottomline">
                 <div class="movement-copy"><span class="keyboard-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> or arrows to move <span class="movement-sep">·</span> Space / Shift to dash</div>
                 <div class="game-actions">
+                  <button class="edit-alignment-button" id="editAlignmentButton" type="button" title="Adjust sprite crop, edge buffers, or background"><span>▦</span> Edit alignment</button>
                   <button class="restart-button" id="restartButton" type="button"><span>↻</span> Back to the meadow</button>
                   <button class="restart-everything-button" id="restartEverythingButton" type="button" title="Start the adventure over and clear guardian progress"><span>⟲</span> Restart everything</button>
                 </div>
@@ -281,7 +282,19 @@
                     <button class="text-button auto-paper-button" id="resetBackgroundButton" type="button" hidden>Auto</button>
                   </div>
                   <label class="tolerance-control" for="backgroundTolerance"><span>Color tolerance <output id="toleranceValue">36</output></span><input id="backgroundTolerance" type="range" min="0" max="120" value="36"><small>Raise for shadows; lower if drawing lines fade.</small></label>
-                  <label class="tolerance-control" for="edgeBuffer"><span>Box edge buffer <output id="edgeBufferValue">7%</output></span><input id="edgeBuffer" type="range" min="0" max="18" value="7"><small>Shaded border shows how much of each box is trimmed.</small></label>
+                  <div class="edge-buffer-control" role="group" aria-label="Box edge buffer">
+                    <div class="edge-buffer-head">
+                      <strong>Box edge buffer</strong>
+                      <button class="text-button edge-buffer-reset" id="resetEdgeBufferButton" type="button" title="Reset all sides to 7%">Reset sides</button>
+                    </div>
+                    <div class="edge-buffer-grid">
+                      <label class="tolerance-control edge-side-control" for="edgeBufferTop"><span>Top <output id="edgeBufferTopValue">7%</output></span><input id="edgeBufferTop" data-edge-side="top" type="range" min="0" max="25" value="7"></label>
+                      <label class="tolerance-control edge-side-control" for="edgeBufferLeft"><span>Left <output id="edgeBufferLeftValue">7%</output></span><input id="edgeBufferLeft" data-edge-side="left" type="range" min="0" max="25" value="7"></label>
+                      <label class="tolerance-control edge-side-control" for="edgeBufferRight"><span>Right <output id="edgeBufferRightValue">7%</output></span><input id="edgeBufferRight" data-edge-side="right" type="range" min="0" max="25" value="7"></label>
+                      <label class="tolerance-control edge-side-control" for="edgeBufferBottom"><span>Bottom <output id="edgeBufferBottomValue">7%</output></span><input id="edgeBufferBottom" data-edge-side="bottom" type="range" min="0" max="25" value="7"></label>
+                    </div>
+                    <small>Shaded border shows how much of each box side is trimmed.</small>
+                  </div>
                 </div>
                 <div class="crop-live-preview" id="cropLivePreview">
                   <div class="crop-live-thumb">
@@ -299,8 +312,20 @@
                   <div class="sprite-adjust-bar">
                     <div class="adjustment-title"><strong>Fine-tune the cutout</strong><small id="previewStatus" aria-live="polite">Preview is up to date</small></div>
                     <label class="tolerance-control" for="previewTolerance"><span>Color tolerance <output id="previewToleranceValue">36</output></span><input id="previewTolerance" type="range" min="0" max="120" value="36"><small>Lower if drawing lines fade.</small></label>
-                    <label class="tolerance-control" for="previewBuffer"><span>Box edge buffer <output id="previewBufferValue">7%</output></span><input id="previewBuffer" type="range" min="0" max="18" value="7"><small>Raise it to trim more.</small></label>
                     <button class="recalculate-button" id="recalculatePreviewButton" type="button" disabled>Recalculate preview</button>
+                    <div class="edge-buffer-control" role="group" aria-label="Box edge buffer">
+                      <div class="edge-buffer-head">
+                        <strong>Box edge buffer</strong>
+                        <button class="text-button edge-buffer-reset" id="resetPreviewBufferButton" type="button" title="Reset all sides to 7%">Reset sides</button>
+                      </div>
+                      <div class="edge-buffer-grid">
+                        <label class="tolerance-control edge-side-control" for="previewBufferTop"><span>Top <output id="previewBufferTopValue">7%</output></span><input id="previewBufferTop" data-edge-side="top" type="range" min="0" max="25" value="7"></label>
+                        <label class="tolerance-control edge-side-control" for="previewBufferLeft"><span>Left <output id="previewBufferLeftValue">7%</output></span><input id="previewBufferLeft" data-edge-side="left" type="range" min="0" max="25" value="7"></label>
+                        <label class="tolerance-control edge-side-control" for="previewBufferRight"><span>Right <output id="previewBufferRightValue">7%</output></span><input id="previewBufferRight" data-edge-side="right" type="range" min="0" max="25" value="7"></label>
+                        <label class="tolerance-control edge-side-control" for="previewBufferBottom"><span>Bottom <output id="previewBufferBottomValue">7%</output></span><input id="previewBufferBottom" data-edge-side="bottom" type="range" min="0" max="25" value="7"></label>
+                      </div>
+                      <small>Raise a side to trim more from that edge of every box.</small>
+                    </div>
                   </div>
                   <div class="sprite-result-grid" id="spriteResultGrid"></div>
                 </div>
@@ -343,6 +368,6 @@
   <section id="printSheet" aria-label="Printable My Hero drawing sheet">
     <img class="print-sheet-image" src="assets/MyHeroPrintablePreview.png?v=qr-20261213" alt="My Hero printable drawing sheet">
   </section>
-  <script src="app.js?v=qr-20261213"></script>
+  <script src="app.js?v=edge-align-20261220"></script>
 </body>
 </html>
