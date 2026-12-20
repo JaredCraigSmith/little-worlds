@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=edge-align-20261220">
+  <link rel="stylesheet" href="styles.css?v=per-frame-buffer-20261220">
 </head>
 <body>
   <div class="app-shell">
@@ -282,50 +282,69 @@
                     <button class="text-button auto-paper-button" id="resetBackgroundButton" type="button" hidden>Auto</button>
                   </div>
                   <label class="tolerance-control" for="backgroundTolerance"><span>Color tolerance <output id="toleranceValue">36</output></span><input id="backgroundTolerance" type="range" min="0" max="120" value="36"><small>Raise for shadows; lower if drawing lines fade.</small></label>
-                  <div class="edge-buffer-control" role="group" aria-label="Box edge buffer">
-                    <div class="edge-buffer-head">
-                      <strong>Box edge buffer</strong>
-                      <button class="text-button edge-buffer-reset" id="resetEdgeBufferButton" type="button" title="Reset all sides to 7%">Reset sides</button>
-                    </div>
-                    <div class="edge-buffer-grid">
-                      <label class="tolerance-control edge-side-control" for="edgeBufferTop"><span>Top <output id="edgeBufferTopValue">7%</output></span><input id="edgeBufferTop" data-edge-side="top" type="range" min="0" max="25" value="7"></label>
-                      <label class="tolerance-control edge-side-control" for="edgeBufferLeft"><span>Left <output id="edgeBufferLeftValue">7%</output></span><input id="edgeBufferLeft" data-edge-side="left" type="range" min="0" max="25" value="7"></label>
-                      <label class="tolerance-control edge-side-control" for="edgeBufferRight"><span>Right <output id="edgeBufferRightValue">7%</output></span><input id="edgeBufferRight" data-edge-side="right" type="range" min="0" max="25" value="7"></label>
-                      <label class="tolerance-control edge-side-control" for="edgeBufferBottom"><span>Bottom <output id="edgeBufferBottomValue">7%</output></span><input id="edgeBufferBottom" data-edge-side="bottom" type="range" min="0" max="25" value="7"></label>
-                    </div>
-                    <small>Shaded border shows how much of each box side is trimmed.</small>
-                  </div>
                 </div>
                 <div class="crop-live-preview" id="cropLivePreview">
                   <div class="crop-live-thumb">
                     <canvas id="cropLiveCanvas" width="256" height="256" aria-label="Live cutout preview of all 16 boxes"></canvas>
                   </div>
                   <div class="crop-live-copy">
-                    <strong>Live cutout preview</strong>
-                    <small id="cropLiveStatus">Checkerboard shows erased paper. Shaded box borders show trimmed edges.</small>
+                    <strong>Live whole-sheet preview</strong>
+                    <small id="cropLiveStatus">Checkerboard shows erased paper. Next, you’ll trim each box edge one image at a time.</small>
                   </div>
                 </div>
-                <div class="crop-footer"><div><strong>Match the 4 × 4 drawing boxes</strong><small>Move the box or drag any corner around the 16 drawing boxes (leave out the left label column).</small><button class="text-button crop-reset" id="resetCropButton" type="button">Reset crop</button></div><button class="primary-button" id="useSheetButton" type="button">Use this drawing <span>→</span></button></div>
+                <div class="crop-footer"><div><strong>Match the 4 × 4 drawing boxes</strong><small>Move the box or drag any corner around the 16 drawing boxes (leave out the left label column). Next you can fine-tune each frame’s edge buffer.</small><button class="text-button crop-reset" id="resetCropButton" type="button">Reset crop</button></div><button class="primary-button" id="useSheetButton" type="button">Next: Trim frames <span>→</span></button></div>
               </div>
               <div class="imported-workspace" id="importedWorkspace" hidden>
-                <div class="sprite-preview-board"><div class="sprite-preview-header"><span class="preview-check">✓</span><div><strong>Looking good!</strong><small>Click a frame to zoom in or erase stray background.</small></div><button class="text-button" id="adjustPhotoButton" type="button">Adjust crop & color</button></div>
+                <div class="sprite-preview-board"><div class="sprite-preview-header"><span class="preview-check">✓</span><div><strong>Fine-tune each frame</strong><small>Select any image below to give it its own Top, Left, Right, and Bottom trim.</small></div><button class="text-button" id="adjustPhotoButton" type="button">Adjust crop & color</button></div>
+                  <div class="frame-buffer-editor" id="frameBufferEditor">
+                    <div class="frame-buffer-head">
+                      <div class="frame-buffer-title">
+                        <strong id="selectedFrameTitle">↑ Up · pose 1 of 4</strong>
+                        <span class="frame-buffer-counter" id="selectedFrameCounter">1 / 16</span>
+                        <span class="frame-buffer-mirror" id="selectedFrameMirror" hidden>Mirrored with ← Left</span>
+                        <span class="frame-buffer-custom" id="selectedFrameCustom" hidden>Custom</span>
+                      </div>
+                      <div class="frame-buffer-nav">
+                        <button class="buffer-nav-button" id="prevBufferFrameButton" type="button" aria-label="Previous frame">← Prev</button>
+                        <button class="buffer-nav-button" id="nextBufferFrameButton" type="button" aria-label="Next frame">Next →</button>
+                      </div>
+                    </div>
+                    <div class="frame-buffer-body">
+                      <div class="frame-buffer-visuals">
+                        <figure class="buffer-visual-card">
+                          <div class="selected-raw-wrap">
+                            <canvas id="selectedRawCanvas" width="128" height="128" aria-label="Original frame with trim guides"></canvas>
+                            <div class="raw-trim-guide" id="selectedTrimGuide" aria-hidden="true"></div>
+                          </div>
+                          <figcaption>Trim guide</figcaption>
+                        </figure>
+                        <figure class="buffer-visual-card">
+                          <div class="selected-cutout-thumb">
+                            <canvas id="selectedCutoutCanvas" width="128" height="128" aria-label="Live cutout preview of selected frame"></canvas>
+                          </div>
+                          <figcaption>Cutout</figcaption>
+                        </figure>
+                      </div>
+                      <div class="frame-buffer-controls">
+                        <div class="edge-buffer-grid" role="group" aria-label="Selected frame edge buffer">
+                          <label class="tolerance-control edge-side-control" for="previewBufferTop"><span>Top <output id="previewBufferTopValue">7%</output></span><input id="previewBufferTop" data-edge-side="top" type="range" min="0" max="25" value="7"></label>
+                          <label class="tolerance-control edge-side-control" for="previewBufferLeft"><span>Left <output id="previewBufferLeftValue">7%</output></span><input id="previewBufferLeft" data-edge-side="left" type="range" min="0" max="25" value="7"></label>
+                          <label class="tolerance-control edge-side-control" for="previewBufferRight"><span>Right <output id="previewBufferRightValue">7%</output></span><input id="previewBufferRight" data-edge-side="right" type="range" min="0" max="25" value="7"></label>
+                          <label class="tolerance-control edge-side-control" for="previewBufferBottom"><span>Bottom <output id="previewBufferBottomValue">7%</output></span><input id="previewBufferBottom" data-edge-side="bottom" type="range" min="0" max="25" value="7"></label>
+                        </div>
+                        <div class="frame-buffer-actions">
+                          <button class="text-button buffer-action-button" id="resetPreviewBufferButton" type="button" title="Reset this frame to 7% on all sides">Reset frame</button>
+                          <button class="text-button buffer-action-button" id="applyBufferAllButton" type="button" title="Copy this frame’s trim settings to all 16 frames">Apply to all 16</button>
+                          <button class="text-button buffer-action-button primary-link" id="openSelectedFrameDialogButton" type="button" title="Zoom in or erase stray background pixels">✎ Erase / Zoom</button>
+                        </div>
+                        <small class="frame-buffer-note" id="selectedFrameNote">Shaded coral border shows what gets trimmed from this box.</small>
+                      </div>
+                    </div>
+                  </div>
                   <div class="sprite-adjust-bar">
-                    <div class="adjustment-title"><strong>Fine-tune the cutout</strong><small id="previewStatus" aria-live="polite">Preview is up to date</small></div>
+                    <div class="adjustment-title"><strong>Whole-sheet color tolerance</strong><small id="previewStatus" aria-live="polite">Preview is up to date</small></div>
                     <label class="tolerance-control" for="previewTolerance"><span>Color tolerance <output id="previewToleranceValue">36</output></span><input id="previewTolerance" type="range" min="0" max="120" value="36"><small>Lower if drawing lines fade.</small></label>
                     <button class="recalculate-button" id="recalculatePreviewButton" type="button" disabled>Recalculate preview</button>
-                    <div class="edge-buffer-control" role="group" aria-label="Box edge buffer">
-                      <div class="edge-buffer-head">
-                        <strong>Box edge buffer</strong>
-                        <button class="text-button edge-buffer-reset" id="resetPreviewBufferButton" type="button" title="Reset all sides to 7%">Reset sides</button>
-                      </div>
-                      <div class="edge-buffer-grid">
-                        <label class="tolerance-control edge-side-control" for="previewBufferTop"><span>Top <output id="previewBufferTopValue">7%</output></span><input id="previewBufferTop" data-edge-side="top" type="range" min="0" max="25" value="7"></label>
-                        <label class="tolerance-control edge-side-control" for="previewBufferLeft"><span>Left <output id="previewBufferLeftValue">7%</output></span><input id="previewBufferLeft" data-edge-side="left" type="range" min="0" max="25" value="7"></label>
-                        <label class="tolerance-control edge-side-control" for="previewBufferRight"><span>Right <output id="previewBufferRightValue">7%</output></span><input id="previewBufferRight" data-edge-side="right" type="range" min="0" max="25" value="7"></label>
-                        <label class="tolerance-control edge-side-control" for="previewBufferBottom"><span>Bottom <output id="previewBufferBottomValue">7%</output></span><input id="previewBufferBottom" data-edge-side="bottom" type="range" min="0" max="25" value="7"></label>
-                      </div>
-                      <small>Raise a side to trim more from that edge of every box.</small>
-                    </div>
                   </div>
                   <div class="sprite-result-grid" id="spriteResultGrid"></div>
                 </div>
@@ -368,6 +387,6 @@
   <section id="printSheet" aria-label="Printable My Hero drawing sheet">
     <img class="print-sheet-image" src="assets/MyHeroPrintablePreview.png?v=qr-20261213" alt="My Hero printable drawing sheet">
   </section>
-  <script src="app.js?v=edge-align-20261220"></script>
+  <script src="app.js?v=per-frame-buffer-20261220"></script>
 </body>
 </html>

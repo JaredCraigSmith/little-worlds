@@ -107,7 +107,11 @@
   const EDGE_SIDES = ['top', 'left', 'right', 'bottom'];
   let sampledBackground = null;
   let backgroundTolerance = 36;
-  let edgeBuffer = { top: DEFAULT_EDGE_BUFFER, right: DEFAULT_EDGE_BUFFER, bottom: DEFAULT_EDGE_BUFFER, left: DEFAULT_EDGE_BUFFER };
+  let frameEdgeBuffers = Array.from({ length: SHEET_FRAME_COUNT }, () => defaultEdgeBuffer());
+  let selectedBufferFrame = 0;
+  let lastCroppedKey = '';
+  let cachedRawImages = new Array(SHEET_FRAME_COUNT);
+  let pendingRebuildFrame = -1;
   let pickingBackground = false;
   let recalculateTimer = 0;
   let cropLiveTimer = 0;
@@ -221,10 +225,18 @@
 
   function installSampleSprite() {
     manualEraseMasks = emptyEraseMasks();
+    frameEdgeBuffers = emptyFrameEdgeBuffers();
+    cachedRawImages = new Array(SHEET_FRAME_COUNT);
     baseFrames = sampleFrameData();
     buildProcessedFrames();
   }
 
+  function defaultEdgeBuffer() {
+    return { top: DEFAULT_EDGE_BUFFER, right: DEFAULT_EDGE_BUFFER, bottom: DEFAULT_EDGE_BUFFER, left: DEFAULT_EDGE_BUFFER };
+  }
+  function emptyFrameEdgeBuffers() {
+    return Array.from({ length: SHEET_FRAME_COUNT }, () => defaultEdgeBuffer());
+  }
   function normalizeEdgeBuffer(value) {
     const clean = v => {
       const n = Number(v);
@@ -241,6 +253,13 @@
     const uniform = clean(value);
     return { top: uniform, right: uniform, bottom: uniform, left: uniform };
   }
+  function normalizeFrameEdgeBuffers(savedBuffers, fallbackBuffer) {
+    const fallback = normalizeEdgeBuffer(fallbackBuffer);
+    if (Array.isArray(savedBuffers) && savedBuffers.length >= SHEET_FRAME_COUNT) {
+      return Array.from({ length: SHEET_FRAME_COUNT }, (_, i) => normalizeEdgeBuffer(savedBuffers[i]));
+    }
+    return Array.from({ length: SHEET_FRAME_COUNT }, () => ({ ...fallback }));
+  }
   function isDefaultEdgeBuffer(buffer) {
     return EDGE_SIDES.every(side => buffer[side] === DEFAULT_EDGE_BUFFER);
   }
@@ -250,10 +269,25 @@
       ? `${buffer.top}%`
       : `T ${buffer.top}% · L ${buffer.left}% · R ${buffer.right}% · B ${buffer.bottom}%`;
   }
+  function currentCropKey() {
+    if (!photoImage || !crop) return '';
+    return `${photoImage.src.length}:${Math.round(crop.x)}:${Math.round(crop.y)}:${Math.round(crop.w)}:${Math.round(crop.h)}`;
+  }
   function saveSprite() {
     if (!baseFrames?.length || testPlayerMode) return;
     const existing = safeLoad();
-    safeSave({ ...existing, name: $('#heroName').value.trim().slice(0, 18) || 'Pip', baseFrames, dashFrameCount: DASH_FRAME_COUNT, sheetUploaded: hasUploadedSheet, manualEraseMasks: manualEraseMasks.map(mask => [...mask]), paperRemoval: $('#paperRemoval').checked, backgroundColor: sampledBackground, backgroundTolerance, edgeBuffer: { ...edgeBuffer } });
+    safeSave({
+      ...existing,
+      name: $('#heroName').value.trim().slice(0, 18) || 'Pip',
+      baseFrames,
+      dashFrameCount: DASH_FRAME_COUNT,
+      sheetUploaded: hasUploadedSheet,
+      manualEraseMasks: manualEraseMasks.map(mask => [...mask]),
+      paperRemoval: $('#paperRemoval').checked,
+      backgroundColor: sampledBackground,
+      backgroundTolerance,
+      frameEdgeBuffers: frameEdgeBuffers.map(buf => ({ ...buf }))
+    });
   }
 
   function restoreSprite() {
@@ -278,7 +312,8 @@
       $('#paperRemoval').checked = data.paperRemoval !== false;
       sampledBackground = data.backgroundColor && ['r', 'g', 'b'].every(key => Number.isFinite(data.backgroundColor[key])) ? data.backgroundColor : null;
       backgroundTolerance = clamp(Number(data.backgroundTolerance ?? 36), 0, 120);
-      edgeBuffer = normalizeEdgeBuffer(data.edgeBuffer);
+      frameEdgeBuffers = normalizeFrameEdgeBuffers(data.frameEdgeBuffers, data.edgeBuffer);
+      cachedRawImages = new Array(SHEET_FRAME_COUNT);
       buildProcessedFrames();
     } else installSampleSprite();
     updateBackgroundControls();
@@ -409,8 +444,8 @@
     if (scrollToStep) $('#bringStep').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function resetStudio() {
-    window.clearTimeout(recalculateTimer); window.clearTimeout(cropLiveTimer); processingVersion++;
-    photoImage = null; crop = null; cropDrag = null;
+    window.clearTimeout(recalculateTimer); window.clearTimeout(cropLiveTimer); processingVersion++; pendingRebuildFrame = -1;
+    photoImage = null; crop = null; cropDrag = null; lastCroppedKey = '';
     pickingBackground = false; cropStage.classList.remove('sampling');
     $('#pickBackgroundButton').classList.remove('active');
     $('#pickBackgroundButton').querySelector('span').textContent = 'Pick background';
@@ -435,14 +470,35 @@
     $('#importedWorkspace').hidden = true;
     $('#clearPhotoButton').hidden = false;
     $('#adjustPhotoButton').textContent = 'Adjust crop & color';
-    $('#paperBadge').innerHTML = '<i></i> PHOTO CROP';
-    $('#workspaceTitle').textContent = 'Adjust your drawing';
-    $('#workspaceSubtitle').textContent = 'Fit the crop to the 4 × 4 drawing boxes and adjust each edge buffer';
-    $('#workspaceNote').innerHTML = '<span>✦</span> Drag any corner freely. Match the guide lines to the outer edge of the 4 × 4 drawing boxes (leave out the left label column).';
+    $('#paperBadge').innerHTML = '<i></i> STEP 1 · ALIGN';
+    $('#workspaceTitle').textContent = 'Align sheet & color tolerance';
+    $('#workspaceSubtitle').textContent = 'Fit the 4 × 4 boxes and pick paper color tolerance for the whole sheet';
+    $('#workspaceNote').innerHTML = '<span>✦</span> Match the outer box to the 4 × 4 drawing grid, then click “Next: Trim frames” to adjust each drawing’s edges one at a time.';
     showStepTwo(false);
     drawCropPhoto();
     renderLiveCropPreview();
     $('#scanWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function openBufferWorkspace({ fromReload = false } = {}) {
+    $('#paperPreview').hidden = true;
+    $('#examplePreview').hidden = true;
+    $('#workspaceTabs').hidden = true;
+    $('#scanWorkspace').hidden = true;
+    $('#importedWorkspace').hidden = false;
+    $('#clearPhotoButton').hidden = !photoImage;
+    $('#adjustPhotoButton').textContent = photoImage ? 'Adjust crop & color' : 'Upload photo to re-crop';
+    $('#paperBadge').innerHTML = '<i></i> STEP 2 · TRIM FRAMES';
+    $('#workspaceTitle').textContent = 'Trim each frame';
+    $('#workspaceSubtitle').textContent = 'Select one image at a time to give it custom Top, Left, Right, and Bottom edges';
+    $('#workspaceNote').innerHTML = fromReload
+      ? '<span>✦</span> Adjust each frame’s trim or erase stray pixels below. To move the outer crop box, choose “Upload photo to re-crop”.'
+      : '<span>✦</span> Your drawings and custom per-frame trims are saved on this device. Click “Play with my hero” when they look great!';
+    showStepTwo(false);
+    selectedBufferFrame = clamp(selectedBufferFrame, 0, SHEET_FRAME_COUNT - 1);
+    updateBackgroundControls();
+    renderSelectedFrameEditor();
+    renderSpritePreview();
+    $('#importedWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function openAlignmentEditor() {
     if (document.fullscreenElement) {
@@ -454,21 +510,7 @@
       return;
     }
     if (baseFrames?.length) {
-      $('#paperPreview').hidden = true;
-      $('#examplePreview').hidden = true;
-      $('#workspaceTabs').hidden = true;
-      $('#scanWorkspace').hidden = true;
-      $('#importedWorkspace').hidden = false;
-      $('#clearPhotoButton').hidden = true;
-      $('#adjustPhotoButton').textContent = 'Upload photo to re-crop';
-      $('#paperBadge').innerHTML = '<i></i> CUTOUT REVIEW';
-      $('#workspaceTitle').textContent = 'Edit your hero alignment';
-      $('#workspaceSubtitle').textContent = 'Fine-tune tolerance, individual edge buffers, or erase stray background';
-      $('#workspaceNote').innerHTML = '<span>✦</span> Tweak any edge buffer or erase stray pixels below. To move the outer crop box, choose “Upload photo to re-crop”.';
-      showStepTwo(false);
-      updateBackgroundControls();
-      renderSpritePreview();
-      $('#importedWorkspace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      openBufferWorkspace({ fromReload: true });
       return;
     }
     showStepTwo(true);
@@ -623,28 +665,185 @@
       ? `Sampled ${toHex(color)} · flood fill starts with this color`
       : 'Automatic · we’ll read each box edge';
     if ($('#resetBackgroundButton')) $('#resetBackgroundButton').hidden = !color;
+    const activeBuffer = frameEdgeBuffers[selectedBufferFrame] || defaultEdgeBuffer();
     for (const side of EDGE_SIDES) {
-      const val = edgeBuffer[side];
+      const val = activeBuffer[side];
       const cap = side[0].toUpperCase() + side.slice(1);
-      cropOverlay?.style.setProperty(`--edge-buffer-${side}`, `${val}%`);
-      const cropInput = $(`#edgeBuffer${cap}`);
-      const cropOutput = $(`#edgeBuffer${cap}Value`);
-      if (cropInput) cropInput.value = String(val);
-      if (cropOutput) { cropOutput.value = `${val}%`; cropOutput.textContent = `${val}%`; }
       const previewInput = $(`#previewBuffer${cap}`);
       const previewOutput = $(`#previewBuffer${cap}Value`);
       if (previewInput) previewInput.value = String(val);
       if (previewOutput) { previewOutput.value = `${val}%`; previewOutput.textContent = `${val}%`; }
+      $('#selectedTrimGuide')?.style.setProperty(`--sel-${side}`, `${val}%`);
     }
-    const atDefault = isDefaultEdgeBuffer(edgeBuffer);
-    if ($('#resetEdgeBufferButton')) $('#resetEdgeBufferButton').disabled = atDefault;
+    const atDefault = isDefaultEdgeBuffer(activeBuffer);
     if ($('#resetPreviewBufferButton')) $('#resetPreviewBufferButton').disabled = atDefault;
+    if ($('#selectedFrameCustom')) $('#selectedFrameCustom').hidden = atDefault;
     $('#backgroundTolerance').value = String(backgroundTolerance);
     $('#toleranceValue').value = String(backgroundTolerance);
     $('#toleranceValue').textContent = String(backgroundTolerance);
     $('#previewTolerance').value = String(backgroundTolerance);
     $('#previewToleranceValue').value = String(backgroundTolerance);
     $('#previewToleranceValue').textContent = String(backgroundTolerance);
+  }
+  function getRawFrameImage(index, onLoad) {
+    if (!baseFrames?.[index]) return null;
+    const cached = cachedRawImages[index];
+    if (cached && cached.complete && cached.naturalWidth > 0 && cached.dataset.src === baseFrames[index].slice(0, 64) + baseFrames[index].length) {
+      return cached;
+    }
+    const img = new Image();
+    img.dataset.src = baseFrames[index].slice(0, 64) + baseFrames[index].length;
+    img.onload = () => {
+      cachedRawImages[index] = img;
+      if (onLoad) onLoad(img);
+    };
+    img.src = baseFrames[index];
+    return null;
+  }
+  function describeFrame(index) {
+    const row = Math.floor(index / FRAME_COLUMNS);
+    const pose = index % FRAME_COLUMNS + 1;
+    if (row === 3) return `⚡ Dash · frame ${pose} of 4`;
+    return `${ARROWS[row]} ${LABELS[row][0]}${LABELS[row].slice(1).toLowerCase()} · pose ${pose} of 4`;
+  }
+  function renderSelectedFrameEditor() {
+    const index = clamp(selectedBufferFrame, 0, SHEET_FRAME_COUNT - 1);
+    selectedBufferFrame = index;
+    const buf = frameEdgeBuffers[index] || defaultEdgeBuffer();
+    const row = Math.floor(index / FRAME_COLUMNS);
+    const isRightMirrored = row === 1;
+    if ($('#selectedFrameTitle')) $('#selectedFrameTitle').textContent = describeFrame(index);
+    if ($('#selectedFrameCounter')) $('#selectedFrameCounter').textContent = `${index + 1} / ${SHEET_FRAME_COUNT}`;
+    if ($('#selectedFrameMirror')) $('#selectedFrameMirror').hidden = !isRightMirrored;
+    if ($('#selectedFrameCustom')) $('#selectedFrameCustom').hidden = isDefaultEdgeBuffer(buf);
+    if ($('#resetPreviewBufferButton')) $('#resetPreviewBufferButton').disabled = isDefaultEdgeBuffer(buf);
+    if ($('#selectedFrameNote')) {
+      $('#selectedFrameNote').textContent = isRightMirrored
+        ? `Trim ${formatEdgeBufferSummary(buf)} — mirrored automatically to ← Left pose ${index % FRAME_COLUMNS + 1}.`
+        : `Trim ${formatEdgeBufferSummary(buf)} — shaded coral border shows what gets trimmed from this box.`;
+    }
+    for (const side of EDGE_SIDES) {
+      const cap = side[0].toUpperCase() + side.slice(1);
+      const input = $(`#previewBuffer${cap}`);
+      const output = $(`#previewBuffer${cap}Value`);
+      if (input) input.value = String(buf[side]);
+      if (output) { output.value = `${buf[side]}%`; output.textContent = `${buf[side]}%`; }
+      $('#selectedTrimGuide')?.style.setProperty(`--sel-${side}`, `${buf[side]}%`);
+    }
+    const drawWithRaw = rawImg => {
+      if (index !== selectedBufferFrame) return;
+      const rawCanvas = $('#selectedRawCanvas');
+      if (rawCanvas) {
+        const rctx = rawCanvas.getContext('2d');
+        rctx.imageSmoothingEnabled = false;
+        rctx.clearRect(0, 0, 128, 128);
+        rctx.drawImage(rawImg, 0, 0, 128, 128);
+      }
+      const cutCanvas = $('#selectedCutoutCanvas');
+      if (cutCanvas) {
+        const processed = processCellCanvas(
+          rawImg,
+          0,
+          0,
+          rawImg.naturalWidth,
+          rawImg.naturalHeight,
+          buf,
+          $('#paperRemoval').checked,
+          sampledBackground,
+          backgroundTolerance
+        );
+        applyManualErasures(processed.getContext('2d', { willReadFrequently: true }), index);
+        const cctx = cutCanvas.getContext('2d');
+        cctx.imageSmoothingEnabled = false;
+        cctx.clearRect(0, 0, 128, 128);
+        cctx.drawImage(processed, 0, 0, 128, 128);
+      }
+    };
+    const cached = getRawFrameImage(index, drawWithRaw);
+    if (cached) drawWithRaw(cached);
+  }
+  function updateGridSelectionState() {
+    const grid = $('#spriteResultGrid');
+    if (!grid) return;
+    $$('.sprite-frame', grid).forEach((cell, idx) => {
+      const sourceIndex = eraseSourceForFrame(idx).frame;
+      cell.classList.toggle('selected', sourceIndex === selectedBufferFrame);
+      cell.classList.toggle('has-custom-buffer', !isDefaultEdgeBuffer(frameEdgeBuffers[sourceIndex] || defaultEdgeBuffer()));
+    });
+  }
+  function selectBufferFrame(index) {
+    const sourceIndex = eraseSourceForFrame(index).frame;
+    if (pendingRebuildFrame >= 0 && pendingRebuildFrame !== sourceIndex) {
+      const flushIdx = pendingRebuildFrame;
+      window.clearTimeout(recalculateTimer);
+      pendingRebuildFrame = -1;
+      rebuildSingleFrame(flushIdx);
+    }
+    selectedBufferFrame = clamp(sourceIndex, 0, SHEET_FRAME_COUNT - 1);
+    renderSelectedFrameEditor();
+    updateGridSelectionState();
+  }
+  function rebuildSingleFrame(index) {
+    if (!baseFrames?.[index] || !spriteFrames) return;
+    const version = processingVersion;
+    const buf = { ...frameEdgeBuffers[index] };
+    const remove = $('#paperRemoval').checked;
+    const paperSample = sampledBackground;
+    const tolerance = backgroundTolerance;
+    const applyResult = rawImg => {
+      if (version !== processingVersion) return;
+      const c = processCellCanvas(rawImg, 0, 0, rawImg.naturalWidth, rawImg.naturalHeight, buf, remove, paperSample, tolerance);
+      applyManualErasures(c.getContext('2d', { willReadFrequently: true }), index);
+      const dataUrl = c.toDataURL('image/png');
+      const nextImg = new Image();
+      nextImg.onload = () => {
+        if (version !== processingVersion) return;
+        spriteFrames[index] = nextImg;
+        const gridCells = $$('#spriteResultGrid .sprite-frame');
+        const cellImg = gridCells[index]?.querySelector('img');
+        if (cellImg) cellImg.src = nextImg.src;
+        const finishFrameUpdate = () => {
+          updateGridSelectionState();
+          saveSprite();
+          if (index === 8) updatePortrait();
+          if (!$('#importedWorkspace').hidden) {
+            $('#previewStatus').textContent = 'Preview is up to date';
+            $('#recalculatePreviewButton').disabled = true;
+          }
+        };
+        if (index >= FRAME_COLUMNS && index < FRAME_COLUMNS * 2) {
+          const mirrorIndex = MIRRORED_FRAME_OFFSET + (index - FRAME_COLUMNS);
+          const mc = document.createElement('canvas'); mc.width = mc.height = 64;
+          const mctx = mc.getContext('2d');
+          mctx.translate(64, 0); mctx.scale(-1, 1); mctx.drawImage(nextImg, 0, 0, 64, 64);
+          const mirrorImg = new Image();
+          mirrorImg.onload = () => {
+            if (version !== processingVersion) return;
+            spriteFrames[mirrorIndex] = mirrorImg;
+            const mCellImg = gridCells[mirrorIndex]?.querySelector('img');
+            if (mCellImg) mCellImg.src = mirrorImg.src;
+            finishFrameUpdate();
+          };
+          mirrorImg.src = mc.toDataURL('image/png');
+        } else {
+          finishFrameUpdate();
+        }
+      };
+      nextImg.src = dataUrl;
+    };
+    const cached = getRawFrameImage(index, applyResult);
+    if (cached) applyResult(cached);
+  }
+  function scheduleSingleFrameRebuild(index) {
+    if ($('#importedWorkspace').hidden || !baseFrames) return;
+    $('#previewStatus').textContent = `Updating ${describeFrame(index)}…`;
+    $('#recalculatePreviewButton').disabled = false;
+    window.clearTimeout(recalculateTimer);
+    pendingRebuildFrame = index;
+    recalculateTimer = window.setTimeout(() => {
+      pendingRebuildFrame = -1;
+      rebuildSingleFrame(index);
+    }, 120);
   }
   function toHex(color) {
     return `#${[color.r, color.g, color.b].map(value => Math.round(value).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
@@ -696,28 +895,55 @@
     input.addEventListener('input', event => {
       const side = event.target.dataset.edgeSide;
       if (!EDGE_SIDES.includes(side)) return;
-      edgeBuffer = { ...edgeBuffer, [side]: clamp(Math.round(Number(event.target.value)), 0, MAX_EDGE_BUFFER) };
-      updateBackgroundControls();
-      scheduleCropLivePreview();
-      markPreviewDirty();
+      const val = clamp(Math.round(Number(event.target.value)), 0, MAX_EDGE_BUFFER);
+      frameEdgeBuffers[selectedBufferFrame] = { ...frameEdgeBuffers[selectedBufferFrame], [side]: val };
+      renderSelectedFrameEditor();
+      updateGridSelectionState();
+      scheduleSingleFrameRebuild(selectedBufferFrame);
     });
   });
-  function resetEdgeBuffer() {
-    edgeBuffer = { top: DEFAULT_EDGE_BUFFER, right: DEFAULT_EDGE_BUFFER, bottom: DEFAULT_EDGE_BUFFER, left: DEFAULT_EDGE_BUFFER };
-    updateBackgroundControls();
-    scheduleCropLivePreview();
-    markPreviewDirty();
+  function resetSelectedEdgeBuffer() {
+    frameEdgeBuffers[selectedBufferFrame] = defaultEdgeBuffer();
+    renderSelectedFrameEditor();
+    updateGridSelectionState();
+    scheduleSingleFrameRebuild(selectedBufferFrame);
   }
-  $('#resetEdgeBufferButton')?.addEventListener('click', resetEdgeBuffer);
-  $('#resetPreviewBufferButton')?.addEventListener('click', resetEdgeBuffer);
+  function applyBufferToAllFrames() {
+    const template = { ...frameEdgeBuffers[selectedBufferFrame] };
+    frameEdgeBuffers = Array.from({ length: SHEET_FRAME_COUNT }, () => ({ ...template }));
+    renderSelectedFrameEditor();
+    updateGridSelectionState();
+    scheduleCropLivePreview();
+    recalculatePreview();
+    showToast(`Applied ${formatEdgeBufferSummary(template)} to all 16 frames`);
+  }
+  $('#resetPreviewBufferButton')?.addEventListener('click', resetSelectedEdgeBuffer);
+  $('#applyBufferAllButton')?.addEventListener('click', applyBufferToAllFrames);
+  $('#prevBufferFrameButton')?.addEventListener('click', () => {
+    selectBufferFrame((selectedBufferFrame + SHEET_FRAME_COUNT - 1) % SHEET_FRAME_COUNT);
+  });
+  $('#nextBufferFrameButton')?.addEventListener('click', () => {
+    selectBufferFrame((selectedBufferFrame + 1) % SHEET_FRAME_COUNT);
+  });
+  $('#openSelectedFrameDialogButton')?.addEventListener('click', () => {
+    showFrameDetails(selectedBufferFrame);
+  });
   $('#recalculatePreviewButton').addEventListener('click', recalculatePreview);
-  $('#paperRemoval').addEventListener('change', () => { scheduleCropLivePreview(); markPreviewDirty(); });
+  $('#paperRemoval').addEventListener('change', () => { renderSelectedFrameEditor(); scheduleCropLivePreview(); markPreviewDirty(); });
 
   $('#useSheetButton').addEventListener('click', () => {
     if (!photoImage || !crop) return;
     const cellW = crop.w / FRAME_COLUMNS, cellH = crop.h / SHEET_ROWS.length;
+    const nextCropKey = currentCropKey();
+    const sameCrop = nextCropKey && nextCropKey === lastCroppedKey && baseFrames?.length === SHEET_FRAME_COUNT;
     baseFrames = [];
-    manualEraseMasks = emptyEraseMasks();
+    cachedRawImages = new Array(SHEET_FRAME_COUNT);
+    if (!sameCrop) {
+      manualEraseMasks = emptyEraseMasks();
+      frameEdgeBuffers = emptyFrameEdgeBuffers();
+      selectedBufferFrame = 0;
+    }
+    lastCroppedKey = nextCropKey;
     for (let row = 0; row < SHEET_ROWS.length; row++) for (let col = 0; col < FRAME_COLUMNS; col++) {
       const frame = document.createElement('canvas');
       frame.width = frame.height = 64;
@@ -739,11 +965,7 @@
     $('#previewStatus').textContent = 'Building 16 drawn frames and mirroring left…';
     $('#recalculatePreviewButton').disabled = true;
     buildProcessedFrames();
-    $('#scanWorkspace').hidden = true; $('#importedWorkspace').hidden = false;
-    $('#adjustPhotoButton').textContent = 'Adjust crop & color';
-    $('#paperBadge').innerHTML = '<i></i> CUTOUT REVIEW';
-    $('#workspaceTitle').textContent = 'Your hero, in 20 little moments'; $('#workspaceSubtitle').textContent = 'Four dash poses animate during your attack';
-    $('#workspaceNote').innerHTML = '<span>✦</span> Your drawing is saved on this device. Head back to the island and start exploring!';
+    openBufferWorkspace({ fromReload: false });
   });
 
   function markPreviewDirty() {
@@ -755,6 +977,7 @@
   }
   function recalculatePreview() {
     window.clearTimeout(recalculateTimer);
+    pendingRebuildFrame = -1;
     if (!baseFrames?.length) return;
     $('#previewStatus').textContent = 'Recalculating 16 drawings and mirrored poses…';
     $('#recalculatePreviewButton').disabled = true;
@@ -789,17 +1012,19 @@
     const lctx = liveCanvas.getContext('2d');
     const cellW = crop.w / FRAME_COLUMNS, cellH = crop.h / SHEET_ROWS.length;
     const remove = $('#paperRemoval').checked;
-    const bufferSnapshot = { ...edgeBuffer };
+    const sameCrop = currentCropKey() === lastCroppedKey;
     lctx.clearRect(0, 0, 256, 256);
     for (let row = 0; row < SHEET_ROWS.length; row++) {
       for (let col = 0; col < FRAME_COLUMNS; col++) {
+        const idx = row * FRAME_COLUMNS + col;
+        const buf = sameCrop ? (frameEdgeBuffers[idx] || defaultEdgeBuffer()) : defaultEdgeBuffer();
         const processed = processCellCanvas(
           photoImage,
           crop.x + col * cellW,
           crop.y + row * cellH,
           cellW,
           cellH,
-          bufferSnapshot,
+          buf,
           remove,
           sampledBackground,
           backgroundTolerance
@@ -809,7 +1034,7 @@
     }
     const status = $('#cropLiveStatus');
     if (status) {
-      status.textContent = `Tolerance ${backgroundTolerance} · Edge trim ${formatEdgeBufferSummary(bufferSnapshot)} — checkerboard shows erased paper; shaded edges show trimmed border.`;
+      status.textContent = `Tolerance ${backgroundTolerance} — checkerboard shows erased paper. Next, fine-tune each frame’s trim one image at a time.`;
     }
   }
 
@@ -818,13 +1043,13 @@
     const remove = $('#paperRemoval').checked;
     const paperSample = sampledBackground;
     const tolerance = backgroundTolerance;
-    const bufferSnapshot = { ...edgeBuffer };
+    const buffersSnapshot = frameEdgeBuffers.map(buf => ({ ...buf }));
     const nextFrames = new Array(SHEET_FRAME_COUNT);
     let pending = baseFrames.length;
     const finish = frames => {
       if (version !== processingVersion) return;
       spriteFrames = frames;
-      renderSpritePreview(); saveSprite(); updatePortrait();
+      renderSpritePreview(); renderSelectedFrameEditor(); saveSprite(); updatePortrait();
       if ($('#frameDialog').open) showFrameDetails(currentDetailFrame);
       if (!$('#importedWorkspace').hidden) {
         $('#previewStatus').textContent = 'Preview is up to date';
@@ -860,10 +1085,12 @@
     };
     baseFrames.forEach((src, index) => {
       const source = new Image();
+      source.dataset.src = src.slice(0, 64) + src.length;
       const processed = new Image();
       processed.onload = () => ready(index, processed);
       source.onload = () => {
-        const c = processCellCanvas(source, 0, 0, source.naturalWidth, source.naturalHeight, bufferSnapshot, remove, paperSample, tolerance);
+        cachedRawImages[index] = source;
+        const c = processCellCanvas(source, 0, 0, source.naturalWidth, source.naturalHeight, buffersSnapshot[index], remove, paperSample, tolerance);
         applyManualErasures(c.getContext('2d', { willReadFrequently: true }), index);
         processed.src = c.toDataURL('image/png');
       };
@@ -929,12 +1156,18 @@
     const grid = $('#spriteResultGrid'); grid.replaceChildren();
     spriteFrames?.forEach((frame, index) => {
       const row = Math.floor(index / FRAME_COLUMNS), pose = index % FRAME_COLUMNS + 1;
+      const sourceIndex = eraseSourceForFrame(index).frame;
       const cell = document.createElement('button'); cell.type = 'button'; cell.className = 'sprite-frame';
+      if (sourceIndex === selectedBufferFrame) cell.classList.add('selected');
+      if (!isDefaultEdgeBuffer(frameEdgeBuffers[sourceIndex] || defaultEdgeBuffer())) cell.classList.add('has-custom-buffer');
       const frameName = row === 3 ? `dash frame ${pose}` : `${LABELS[row].toLowerCase()} pose ${pose}`;
-      cell.setAttribute('aria-label', `Zoom in on ${frameName}`);
+      cell.setAttribute('aria-label', `Select ${frameName} to adjust edge buffer`);
       const img = document.createElement('img'); img.alt = ''; img.src = frame.src;
       const label = document.createElement('span'); label.className = 'frame-label'; label.textContent = `${ARROWS[row]} ${LABELS[row]} · ${pose}`;
-      cell.append(img, label); cell.addEventListener('click', () => showFrameDetails(index)); grid.append(cell);
+      cell.append(img, label);
+      cell.addEventListener('click', () => selectBufferFrame(index));
+      cell.addEventListener('dblclick', () => showFrameDetails(index));
+      grid.append(cell);
     });
   }
   function showFrameDetails(index) {
